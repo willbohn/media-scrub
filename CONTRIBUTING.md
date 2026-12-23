@@ -28,7 +28,7 @@ Behavior lives in `crates/media-scrub-core`. Bindings, the CLI, and the server a
 
 | Tool | Needed for | Required? |
 |---|---|---|
-| Rust 1.82+ (with `rustfmt` and `clippy`) | Core, CLI, server, FFI, and all native bindings | Yes |
+| Rust 1.88+ (with `rustfmt` and `clippy`) | Core, CLI, server, FFI, and all native bindings | Yes |
 | `ffmpeg` on `PATH` | Audio/video scrubbing and their tests | Yes |
 | Go 1.22 | Go binding | Optional |
 | Python 3.9+ with `maturin` and `pytest` | Python binding | Optional |

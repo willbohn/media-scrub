@@ -17,7 +17,7 @@ edition = "2021"
 license = "MIT"
 repository = "https://github.com/willbohn/media-scrub"
 authors = ["Will Bohn"]
-rust-version = "1.82"
+rust-version = "1.88"
 
 [workspace.dependencies]
 media-scrub-core = { path = "crates/media-scrub-core", version = "0.1.0" }

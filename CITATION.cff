@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+title: media-scrub
+message: If you use media-scrub, please cite it using the metadata from this file.
+authors:
+  - given-names: Will
+    family-names: Bohn
+    orcid: https://orcid.org/0009-0006-8731-496X
+license: MIT
+repository-code: https://github.com/willbohn/media-scrub
+url: https://github.com/willbohn/media-scrub
+abstract: >-
+  Strip provenance metadata and attenuate invisible AI watermarks across text,
+  images, audio, and video, with a Rust core, Python, Node.js, Go, and Blood
+  bindings, a CLI, and a Podman/Cloud Run server.
+keywords:
+  - metadata
+  - provenance
+  - C2PA
+  - EXIF
+  - watermark
+  - privacy

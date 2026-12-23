@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/willbohn/media-scrub/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/willbohn/media-scrub/actions/workflows/ci.yml/badge.svg" /></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue?style=for-the-badge" /></a>
-  <img alt="Rust 1.82+" src="https://img.shields.io/badge/Rust-1.82%2B-dea584?style=for-the-badge&logo=rust&logoColor=white" />
+  <img alt="Rust 1.88+" src="https://img.shields.io/badge/Rust-1.88%2B-dea584?style=for-the-badge&logo=rust&logoColor=white" />
   <img alt="Python 3.9+" src="https://img.shields.io/badge/Python-3.9%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" />
   <img alt="Node.js 22" src="https://img.shields.io/badge/Node.js-22-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" />
   <img alt="Go 1.22" src="https://img.shields.io/badge/Go-1.22-00ADD8?style=for-the-badge&logo=go&logoColor=white" />
@@ -129,7 +129,7 @@ deploy/cloud-run.yaml   # Google Cloud Run scale-to-zero service spec
 
 ## Quickstart
 
-> Requires a recent Rust toolchain (1.82+) and, for audio/video and non-WAV audio, `ffmpeg` on `PATH`.
+> Requires a recent Rust toolchain (1.88+) and, for audio/video and non-WAV audio, `ffmpeg` on `PATH`.
 
 ```sh
 git clone https://github.com/willbohn/media-scrub.git
@@ -375,3 +375,5 @@ The README hero, [`docs/assets/social-card.png`](docs/assets/social-card.png), i
 ## License
 
 [MIT](LICENSE) © 2026 Will Bohn
+
+Author: [Will Bohn](https://willbohn.com) · [ORCID 0009-0006-8731-496X](https://orcid.org/0009-0006-8731-496X) · [GitHub @willbohn](https://github.com/willbohn)
