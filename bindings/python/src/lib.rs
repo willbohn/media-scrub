@@ -37,7 +37,7 @@ fn scrub_image<'py>(
     let res = core_scrub_image(data, &opts).map_err(|e| PyValueError::new_err(e.to_string()))?;
     let report_json =
         serde_json::to_string(&res.report).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    Ok((PyBytes::new_bound(py, &res.bytes), report_json))
+    Ok((PyBytes::new(py, &res.bytes), report_json))
 }
 
 #[pyfunction]
@@ -53,7 +53,7 @@ fn scrub_audio<'py>(
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     let report_json =
         serde_json::to_string(&res.report).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    Ok((PyBytes::new_bound(py, &res.bytes), report_json))
+    Ok((PyBytes::new(py, &res.bytes), report_json))
 }
 
 #[pyfunction]
@@ -69,7 +69,7 @@ fn scrub_video<'py>(
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     let report_json =
         serde_json::to_string(&res.report).map_err(|e| PyValueError::new_err(e.to_string()))?;
-    Ok((PyBytes::new_bound(py, &res.bytes), report_json))
+    Ok((PyBytes::new(py, &res.bytes), report_json))
 }
 
 #[pyfunction]

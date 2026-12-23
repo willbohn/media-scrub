@@ -29,6 +29,8 @@
   <a href="#language-bindings">Language Bindings</a> ·
   <a href="#podman--cloud-run">Podman &amp; Cloud Run</a> ·
   <a href="#experimental-blood-core">Experimental Blood Core</a> ·
+  <a href="#caveats">Caveats</a> ·
+  <a href="#related-projects--standards">Related Projects</a> ·
   <a href="#contributing--security">Contributing</a>
 </p>
 
@@ -339,6 +341,26 @@ blood run -- image --preset balanced photo.jpg clean.jpg
 - **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)**: `cargo fmt`, `cargo clippy -D warnings`, and `cargo test --workspace` on **Linux, macOS, and Windows**, plus the **Go (cgo)**, **Python (PyO3)**, and **Node.js (napi-rs)** binding tests and a **Podman** build of the `Containerfile`.
 - **[`.github/dependabot.yml`](.github/dependabot.yml)**: weekly grouped updates for Cargo (workspace, Python, and Node bindings), npm, pip, Go modules, container base images, and GitHub Actions.
 - **[`.github/workflows/dependency-check.yml`](.github/workflows/dependency-check.yml)**: weekly `cargo audit` security advisories and `cargo outdated` freshness checks.
+
+---
+
+## Caveats
+
+- **Legal & platform rules.** `media-scrub` is intended for creators managing their own media, not for online platforms stripping third-party provenance. Under California's AI Transparency Act (SB 942 / AB 853 / AB 2713), large online platforms are prohibited from knowingly stripping standards-compliant provenance data (such as C2PA) starting **January 1, 2027**, and jurisdictions like the EU have AI disclosure rules for synthetic media. You are responsible for complying with local laws and platform terms of service.
+- **Stripping valid authenticity.** Removing C2PA from a hardware-signed camera photo also removes the cryptographic proof that it was captured by a real camera.
+- **Color profiles, HDR, and lossy re-encoding.** `Balanced` and `Aggressive` decode and re-encode pixels, audio, and video, which can drop ICC color profiles (e.g., iPhone Display P3) or HDR metadata and trade a small amount of fidelity.
+- **Statistical watermarks & content classifiers.** Metadata removal is deterministic, while signal-level passes only *attenuate* pixel/audio watermarks (like SynthID or AudioSeal). They do not remove statistical LLM text watermarks (like SynthID-Text, which requires actual paraphrasing via the `TextRewriter` hook) and cannot stop classifiers that judge the visual or textual content itself.
+- **Untrusted inputs & parser safety.** `media-scrub` is not a malware sanitizer. Decoding untrusted uploads through image codecs or `ffmpeg` carries parser risk, so run untrusted files inside an isolated container (such as the included Podman / Cloud Run setup).
+
+---
+
+## Related Projects & Standards
+
+- [`jvoisin/mat2`](https://github.com/jvoisin/mat2): mature Python metadata anonymization toolkit covering images, audio, video, PDFs, and Office docs.
+- [`Moresyl/metaclean`](https://github.com/Moresyl/metaclean): native Rust lossless metadata cleaner across 100+ formats without ExifTool.
+- [`contentauth/c2pa-rs`](https://github.com/contentauth/c2pa-rs): official Rust SDK for inspecting, signing, and validating C2PA Content Credentials, useful when you want to inspect or preserve provenance.
+- [`umd-huang-lab/WAVES`](https://github.com/umd-huang-lab/WAVES): research benchmark measuring invisible image watermark robustness vs. perceptual quality loss.
+- [`guyfar/metadata-privacy-benchmark`](https://github.com/guyfar/metadata-privacy-benchmark): lab benchmark comparing metadata scrubbers on C2PA, Display P3 HEIC, and PDFs.
 
 ---
 
