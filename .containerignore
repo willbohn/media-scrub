@@ -1,0 +1,6 @@
+.git
+target
+bindings/*/target
+bindings/node/node_modules
+bindings/python/.venv
+bindings/blood/.blood

@@ -1,0 +1,16 @@
+[package]
+name = "media-scrub-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "C-ABI shared/static library for media-scrub (consumed by Go, Blood, C/C++, and other FFI callers)."
+
+[lib]
+name = "media_scrub_ffi"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+media-scrub-core.workspace = true
+serde_json.workspace = true

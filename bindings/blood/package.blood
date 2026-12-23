@@ -1,0 +1,10 @@
+Package {
+    name: "media_scrub"
+    ffi: Ffi {
+        symbols: ["ms_*"]
+        common: Link {
+            libs: ["media_scrub_ffi"]
+            lib_dirs: ["../../target/release"]
+        }
+    }
+}

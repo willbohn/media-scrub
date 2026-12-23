@@ -1,0 +1,37 @@
+# Rust
+/target/
+**/target/
+Cargo.lock
+
+# Python
+bindings/python/.venv/
+bindings/python/dist/
+bindings/python/target/
+**/__pycache__/
+*.pyc
+*.pyo
+*.so
+*.pyd
+*.egg-info/
+
+# Node
+bindings/node/node_modules/
+bindings/node/target/
+bindings/node/*.node
+bindings/node/index.js
+bindings/node/index.d.ts
+
+# Go
+bindings/go/*.test
+bindings/go/coverage.out
+
+# Blood
+bindings/blood/.blood/
+bindings/blood/build/
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/

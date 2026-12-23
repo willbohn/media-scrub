@@ -1,0 +1,118 @@
+/// Blood FFI bindings for media-scrub (links against libmedia_scrub_ffi).
+/// Follows Blood v0.0.19 FFI conventions from https://github.com/anomalyco/blood.
+namespace media_scrub
+
+/// Preset controlling metadata stripping vs. signal-level watermark attenuation.
+@derive(Copy)
+pub enum Preset {
+    Metadata
+    Balanced
+    Aggressive
+}
+
+fn preset_code(p: Preset) -> u8 {
+    match p {
+        .Metadata => 0
+        .Balanced => 1
+        .Aggressive => 2
+    }
+}
+
+/// C-ABI output buffer matching `MsBuffer` in `crates/media-scrub-ffi/include/media_scrub.h`.
+@repr(C) @derive(Copy)
+pub struct MsBuffer {
+    pub data: std.ffi.MutPtr<u8>
+    pub len: std.ffi.CSize
+    pub report_json: std.ffi.MutPtr<u8>
+}
+
+pub struct ScrubError {
+    pub code: i32
+    pub message: str
+}
+
+/// Raw C-ABI imports from `libmedia_scrub_ffi`.
+/// Blood passes `[u8]` slices directly as `(const uint8_t *ptr, size_t len)`.
+pub extern service MediaScrubFfi {
+    fn version() -> std.ffi.Ptr<u8> = "ms_version"
+    fn last_error() -> std.ffi.Ptr<u8> = "ms_last_error"
+    fn scrub_text(input: [u8], preset: u8, mut out: MsBuffer) -> i32 = "ms_scrub_text"
+    fn scrub_image(input: [u8], preset: u8, mut out: MsBuffer) -> i32 = "ms_scrub_image"
+    fn scrub_audio(input: [u8], preset: u8, mut out: MsBuffer) -> i32 = "ms_scrub_audio"
+    fn scrub_video(input: [u8], preset: u8, mut out: MsBuffer) -> i32 = "ms_scrub_video"
+    fn free_buffer(mut buf: MsBuffer) = "ms_free_buffer"
+}
+
+fn empty_buffer() -> MsBuffer {
+    MsBuffer {
+        data: std.ffi.MutPtr.null()
+        len: std.ffi.CSize.from_u64(0)
+        report_json: std.ffi.MutPtr.null()
+    }
+}
+
+fn copy_out_bytes(buf: MsBuffer) -> Vec<u8> needs { std.Unsafe } {
+    let n = buf.len.to_u64()
+    let out: Vec<u8> = Vec.with_capacity(n)
+    if n == 0 || buf.data.is_null() {
+        return out
+    }
+    for i in 0..n {
+        let b = buf.data.add(i).read()
+        out.push(b)
+    }
+    out
+}
+
+/// Scrub UTF-8 text via `libmedia_scrub_ffi`.
+pub fn scrub_text(input: str, preset: Preset) -> str needs { MediaScrubFfi, std.Unsafe } fails { ScrubError, std.Malformed } {
+    let raw = std.bytes.of_str(input)
+    let buf = empty_buffer()
+    let rc = MediaScrubFfi.scrub_text(raw, preset_code(preset), mut buf)
+    if rc != 0 {
+        fail ScrubError { code: rc, message: "ms_scrub_text failed" }
+    }
+    defer { MediaScrubFfi.free_buffer(mut buf) }
+    let out = copy_out_bytes(buf)
+    std.text.from_utf8(out)?
+}
+
+/// Scrub image bytes (PNG, JPEG, WebP, GIF, BMP, TIFF) via `libmedia_scrub_ffi`.
+pub fn scrub_image(input: [u8], preset: Preset) -> Vec<u8> needs { MediaScrubFfi, std.Unsafe } fails { ScrubError } {
+    let buf = empty_buffer()
+    let rc = MediaScrubFfi.scrub_image(input, preset_code(preset), mut buf)
+    if rc != 0 {
+        fail ScrubError { code: rc, message: "ms_scrub_image failed" }
+    }
+    defer { MediaScrubFfi.free_buffer(mut buf) }
+    copy_out_bytes(buf)
+}
+
+/// Scrub standalone audio bytes (WAV, MP3, FLAC, OGG, M4A) via `libmedia_scrub_ffi`.
+pub fn scrub_audio(input: [u8], preset: Preset) -> Vec<u8> needs { MediaScrubFfi, std.Unsafe } fails { ScrubError } {
+    let buf = empty_buffer()
+    let rc = MediaScrubFfi.scrub_audio(input, preset_code(preset), mut buf)
+    if rc != 0 {
+        fail ScrubError { code: rc, message: "ms_scrub_audio failed" }
+    }
+    defer { MediaScrubFfi.free_buffer(mut buf) }
+    copy_out_bytes(buf)
+}
+
+/// Scrub video bytes including embedded audio via `libmedia_scrub_ffi`.
+pub fn scrub_video(input: [u8], preset: Preset) -> Vec<u8> needs { MediaScrubFfi, std.Unsafe } fails { ScrubError } {
+    let buf = empty_buffer()
+    let rc = MediaScrubFfi.scrub_video(input, preset_code(preset), mut buf)
+    if rc != 0 {
+        fail ScrubError { code: rc, message: "ms_scrub_video failed" }
+    }
+    defer { MediaScrubFfi.free_buffer(mut buf) }
+    copy_out_bytes(buf)
+}
+
+test "scrub_text strips invisible zero-width characters" {
+    provide { MediaScrubFfi, std.Unsafe } {
+        let cleaned = scrub_text("Hello\u{200B} Blood!", .Balanced)?
+        assert cleaned == "Hello Blood!"
+    }
+}
