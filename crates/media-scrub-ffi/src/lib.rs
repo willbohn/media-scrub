@@ -85,6 +85,12 @@ pub extern "C" fn ms_last_error() -> *const c_char {
 
 /// Scrub UTF-8 text bytes.
 /// preset: 0 = metadata, 1 = balanced, 2 = aggressive.
+///
+/// # Safety
+/// `input` must be NULL (only allowed when `input_len == 0`) or point to at least
+/// `input_len` readable bytes. `out` must be NULL or point to a writable `MsBuffer`;
+/// on success it is filled with allocations that the caller must release with
+/// `ms_free_buffer`.
 #[no_mangle]
 pub unsafe extern "C" fn ms_scrub_text(
     input: *const u8,
@@ -135,6 +141,11 @@ pub unsafe extern "C" fn ms_scrub_text(
 }
 
 /// Scrub image bytes (PNG, JPEG, WebP, GIF, BMP, TIFF).
+///
+/// # Safety
+/// `input` must be NULL or point to at least `input_len` readable bytes. `out` must
+/// be NULL or point to a writable `MsBuffer`; on success it is filled with
+/// allocations that the caller must release with `ms_free_buffer`.
 #[no_mangle]
 pub unsafe extern "C" fn ms_scrub_image(
     input: *const u8,
@@ -148,6 +159,11 @@ pub unsafe extern "C" fn ms_scrub_image(
 }
 
 /// Scrub standalone audio bytes (WAV, MP3, FLAC, OGG, M4A).
+///
+/// # Safety
+/// `input` must be NULL or point to at least `input_len` readable bytes. `out` must
+/// be NULL or point to a writable `MsBuffer`; on success it is filled with
+/// allocations that the caller must release with `ms_free_buffer`.
 #[no_mangle]
 pub unsafe extern "C" fn ms_scrub_audio(
     input: *const u8,
@@ -161,6 +177,11 @@ pub unsafe extern "C" fn ms_scrub_audio(
 }
 
 /// Scrub video bytes including embedded audio (MP4, MOV, MKV, WebM).
+///
+/// # Safety
+/// `input` must be NULL or point to at least `input_len` readable bytes. `out` must
+/// be NULL or point to a writable `MsBuffer`; on success it is filled with
+/// allocations that the caller must release with `ms_free_buffer`.
 #[no_mangle]
 pub unsafe extern "C" fn ms_scrub_video(
     input: *const u8,
@@ -181,7 +202,10 @@ unsafe fn scrub_binary_impl<F>(
     f: F,
 ) -> i32
 where
-    F: FnOnce(&[u8], &ScrubOptions) -> Result<media_scrub_core::BinaryScrubResult, media_scrub_core::ScrubError>,
+    F: FnOnce(
+        &[u8],
+        &ScrubOptions,
+    ) -> Result<media_scrub_core::BinaryScrubResult, media_scrub_core::ScrubError>,
 {
     clear_last_error();
     if out.is_null() || input.is_null() || input_len == 0 {
@@ -214,6 +238,10 @@ where
 }
 
 /// Release memory allocated inside an MsBuffer returned by ms_scrub_*.
+///
+/// # Safety
+/// `buf` must be NULL or point to a writable `MsBuffer` previously filled by an
+/// `ms_scrub_*` function (or zeroed), and it must not be freed twice.
 #[no_mangle]
 pub unsafe extern "C" fn ms_free_buffer(buf: *mut MsBuffer) {
     if buf.is_null() {
@@ -233,6 +261,10 @@ pub unsafe extern "C" fn ms_free_buffer(buf: *mut MsBuffer) {
 }
 
 /// Release a heap-allocated C string returned by this library.
+///
+/// # Safety
+/// `s` must be NULL or a pointer returned by this library via `CString::into_raw`
+/// that has not already been freed.
 #[no_mangle]
 pub unsafe extern "C" fn ms_free_string(s: *mut c_char) {
     if !s.is_null() {

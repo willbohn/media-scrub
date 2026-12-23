@@ -4,7 +4,10 @@ use crate::{
 };
 
 /// Scrub a mixed bundle of text, images, standalone audio, and video in one call.
-pub fn scrub_bundle(items: Vec<BundleItem>, opts: &ScrubOptions) -> Result<BundleResult, ScrubError> {
+pub fn scrub_bundle(
+    items: Vec<BundleItem>,
+    opts: &ScrubOptions,
+) -> Result<BundleResult, ScrubError> {
     let mut out_items = Vec::with_capacity(items.len());
     let mut reports = Vec::with_capacity(items.len());
 

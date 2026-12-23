@@ -86,9 +86,7 @@ pub fn scrub_audio(
     if let Some(af) = audio_filter_chain(opts.preset) {
         cmd.arg("-ar").arg("44100").arg("-af").arg(af);
         applied_transforms.push(match opts.preset {
-            ScrubPreset::Balanced => {
-                "audio_attenuation_balanced_pitch_resample_dither".to_string()
-            }
+            ScrubPreset::Balanced => "audio_attenuation_balanced_pitch_resample_dither".to_string(),
             ScrubPreset::Aggressive => {
                 "audio_attenuation_aggressive_32k_roundtrip_pitch_eq_dither".to_string()
             }
@@ -100,7 +98,10 @@ pub fn scrub_audio(
         cmd.arg(arg);
     }
     if ext == "mp3" {
-        cmd.arg("-write_id3v1").arg("0").arg("-id3v2_version").arg("0");
+        cmd.arg("-write_id3v1")
+            .arg("0")
+            .arg("-id3v2_version")
+            .arg("0");
     }
 
     cmd.arg(&out_path);
@@ -219,7 +220,11 @@ fn detect_audio_format(
     if bytes.starts_with(b"ID3")
         || (bytes.len() >= 2 && bytes[0] == 0xFF && (bytes[1] & 0xE0) == 0xE0)
     {
-        return ("mp3", "audio/mpeg", vec!["-c:a", "libmp3lame", "-b:a", "192k"]);
+        return (
+            "mp3",
+            "audio/mpeg",
+            vec!["-c:a", "libmp3lame", "-b:a", "192k"],
+        );
     }
     if bytes.len() >= 8 && &bytes[4..8] == b"ftyp" {
         return ("m4a", "audio/mp4", vec!["-c:a", "aac", "-b:a", "192k"]);
@@ -231,7 +236,11 @@ fn detect_audio_format(
             return ("wav", "audio/wav", vec!["-c:a", "pcm_s16le"]);
         }
         if lower.ends_with(".mp3") {
-            return ("mp3", "audio/mpeg", vec!["-c:a", "libmp3lame", "-b:a", "192k"]);
+            return (
+                "mp3",
+                "audio/mpeg",
+                vec!["-c:a", "libmp3lame", "-b:a", "192k"],
+            );
         }
         if lower.ends_with(".flac") {
             return ("flac", "audio/flac", vec!["-c:a", "flac"]);

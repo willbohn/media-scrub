@@ -32,15 +32,27 @@ fn text_strips_invisible_bidi_tags_and_homoglyphs() {
         .map(|a| a.category.as_str())
         .collect();
     assert!(cats.contains(&"zero_width"), "missing zero_width: {cats:?}");
-    assert!(cats.contains(&"bidi_override"), "missing bidi_override: {cats:?}");
-    assert!(cats.contains(&"variation_selector"), "missing variation_selector: {cats:?}");
-    assert!(cats.contains(&"unicode_tag"), "missing unicode_tag: {cats:?}");
-    assert!(cats.contains(&"suspicious_whitespace"), "missing suspicious_whitespace: {cats:?}");
+    assert!(
+        cats.contains(&"bidi_override"),
+        "missing bidi_override: {cats:?}"
+    );
+    assert!(
+        cats.contains(&"variation_selector"),
+        "missing variation_selector: {cats:?}"
+    );
+    assert!(
+        cats.contains(&"unicode_tag"),
+        "missing unicode_tag: {cats:?}"
+    );
+    assert!(
+        cats.contains(&"suspicious_whitespace"),
+        "missing suspicious_whitespace: {cats:?}"
+    );
     assert!(cats.contains(&"homoglyph"), "missing homoglyph: {cats:?}");
 
     // Test custom TextRewriter hook
-    let rewritten = scrub_text_with_rewriter(dirty, &opts, Some(&UppercaseRewriter))
-        .expect("rewriter failed");
+    let rewritten =
+        scrub_text_with_rewriter(dirty, &opts, Some(&UppercaseRewriter)).expect("rewriter failed");
     assert_eq!(rewritten.text, "HELLO WORLD!");
     assert!(rewritten
         .report
@@ -132,7 +144,10 @@ fn image_png_and_jpeg_strip_metadata_across_all_presets() {
     let pre_cats: Vec<&str> = pre.iter().map(|a| a.category.as_str()).collect();
     assert!(pre_cats.contains(&"c2pa"), "expected c2pa: {pre_cats:?}");
     assert!(pre_cats.contains(&"exif"), "expected exif: {pre_cats:?}");
-    assert!(pre_cats.contains(&"png_text"), "expected png_text: {pre_cats:?}");
+    assert!(
+        pre_cats.contains(&"png_text"),
+        "expected png_text: {pre_cats:?}"
+    );
 
     for preset in [
         ScrubPreset::MetadataOnly,
@@ -163,8 +178,8 @@ fn image_png_and_jpeg_strip_metadata_across_all_presets() {
         ScrubPreset::Balanced,
         ScrubPreset::Aggressive,
     ] {
-        let res = scrub_image(&dirty_jpg, &ScrubOptions::with_preset(preset))
-            .expect("jpeg scrub failed");
+        let res =
+            scrub_image(&dirty_jpg, &ScrubOptions::with_preset(preset)).expect("jpeg scrub failed");
         assert!(
             inspect_image_metadata(&res.bytes).is_empty(),
             "metadata remained after JPEG scrub ({preset:?})"
@@ -217,7 +232,10 @@ fn ffprobe_tags(bytes: &[u8], ext: &str) -> String {
         .arg(&p)
         .output()
         .expect("ffprobe failed");
-    assert!(out.status.success(), "ffprobe could not read scrubbed {ext}");
+    assert!(
+        out.status.success(),
+        "ffprobe could not read scrubbed {ext}"
+    );
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
@@ -246,7 +264,11 @@ fn audio_wav_and_mp3_strip_tags_and_attenuate() {
 }
 
 fn generate_test_video(dir: &std::path::Path, with_audio: bool) -> Vec<u8> {
-    let name = if with_audio { "with_audio.mp4" } else { "silent.mp4" };
+    let name = if with_audio {
+        "with_audio.mp4"
+    } else {
+        "silent.mp4"
+    };
     let path = dir.join(name);
     let mut cmd = Command::new("ffmpeg");
     cmd.args([
@@ -277,7 +299,9 @@ fn generate_test_video(dir: &std::path::Path, with_audio: bool) -> Vec<u8> {
     }
     cmd.arg(&path);
 
-    let status = cmd.status().expect("ffmpeg must be installed for video tests");
+    let status = cmd
+        .status()
+        .expect("ffmpeg must be installed for video tests");
     assert!(status.success(), "ffmpeg failed to generate {name}");
     std::fs::read(&path).expect("read video fixture")
 }

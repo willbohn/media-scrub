@@ -158,8 +158,8 @@ pub fn scrub_video(
 }
 
 fn probe_has_audio(ffmpeg: &str, path: &std::path::Path) -> bool {
-    let ffprobe = if ffmpeg.ends_with("ffmpeg") {
-        format!("{}ffprobe", &ffmpeg[..ffmpeg.len() - "ffmpeg".len()])
+    let ffprobe = if let Some(prefix) = ffmpeg.strip_suffix("ffmpeg") {
+        format!("{prefix}ffprobe")
     } else {
         "ffprobe".to_string()
     };

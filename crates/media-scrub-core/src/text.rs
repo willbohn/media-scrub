@@ -157,12 +157,7 @@ fn is_zero_width_or_invisible(code: u32) -> bool {
 fn is_suspicious_whitespace(code: u32) -> bool {
     matches!(
         code,
-        0x00A0
-        | 0x1680
-        | 0x2000..=0x200A
-        | 0x202F
-        | 0x205F
-        | 0x3000
+        0x00A0 | 0x1680 | 0x2000..=0x200A | 0x202F | 0x205F | 0x3000
     )
 }
 

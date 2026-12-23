@@ -245,12 +245,9 @@ pub fn inspect_image_metadata(bytes: &[u8]) -> Vec<DetectedArtifact> {
         let mut icc_chunks = 0usize;
         let mut pos = 8usize;
         while pos + 12 <= bytes.len() {
-            let len = u32::from_be_bytes([
-                bytes[pos],
-                bytes[pos + 1],
-                bytes[pos + 2],
-                bytes[pos + 3],
-            ]) as usize;
+            let len =
+                u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]])
+                    as usize;
             let ctype = &bytes[pos + 4..pos + 8];
             if ctype == b"tEXt" || ctype == b"zTXt" || ctype == b"iTXt" {
                 png_text_chunks += 1;

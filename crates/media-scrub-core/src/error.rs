@@ -12,7 +12,9 @@ pub enum ScrubError {
     #[error("image processing failed: {0}")]
     Image(String),
 
-    #[error("ffmpeg binary not found (tried '{0}'). Install ffmpeg or set ScrubOptions.ffmpeg_path")]
+    #[error(
+        "ffmpeg binary not found (tried '{0}'). Install ffmpeg or set ScrubOptions.ffmpeg_path"
+    )]
     FfmpegNotFound(String),
 
     #[error("ffmpeg failed (exit code {code:?}): {stderr}")]
