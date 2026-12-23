@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+rust-version.workspace = true
 description = "C-ABI shared/static library for media-scrub (consumed by Go, Blood, C/C++, and other FFI callers)."
 
 [lib]

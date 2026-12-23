@@ -129,7 +129,7 @@ deploy/cloud-run.yaml   # Google Cloud Run scale-to-zero service spec
 
 ## Quickstart
 
-> Requires a recent Rust toolchain (1.88+) and, for audio/video and non-WAV audio, `ffmpeg` on `PATH`.
+> Requires a recent Rust toolchain (1.88+) and, for audio/video and non-WAV audio, `ffmpeg` on `PATH`. Prebuilt CLI binaries for Linux (x86_64), macOS (Apple silicon), and Windows (x86_64) are attached to each [GitHub Release](https://github.com/willbohn/media-scrub/releases).
 
 ```sh
 git clone https://github.com/willbohn/media-scrub.git
@@ -263,7 +263,10 @@ See [`bindings/blood/README.md`](bindings/blood/README.md) for adding the packag
 ### Run locally with Podman
 
 ```sh
-podman build -f Containerfile -t media-scrub:latest .
+# Use the published release image, or build locally: podman build -f Containerfile -t media-scrub:latest .
+podman pull ghcr.io/willbohn/media-scrub:latest
+podman tag ghcr.io/willbohn/media-scrub:latest media-scrub:latest
+
 podman run --rm -p 8080:8080 media-scrub:latest
 ```
 
@@ -341,6 +344,7 @@ blood run -- image --preset balanced photo.jpg clean.jpg
 - **[`.github/workflows/ci.yml`](.github/workflows/ci.yml)**: `cargo fmt`, `cargo clippy -D warnings`, and `cargo test --workspace` on **Linux, macOS, and Windows**, plus the **Go (cgo)**, **Python (PyO3)**, and **Node.js (napi-rs)** binding tests and a **Podman** build of the `Containerfile`.
 - **[`.github/dependabot.yml`](.github/dependabot.yml)**: weekly grouped updates for Cargo (workspace, Python, and Node bindings), npm, pip, Go modules, container base images, and GitHub Actions.
 - **[`.github/workflows/dependency-check.yml`](.github/workflows/dependency-check.yml)**: weekly `cargo audit` security advisories and `cargo outdated` freshness checks.
+- **[`.github/workflows/release.yml`](.github/workflows/release.yml)**: on each `v*` tag, builds prebuilt CLI archives (with `SHA256SUMS.txt`), publishes a GitHub Release from [CHANGELOG.md](CHANGELOG.md), and pushes the OCI image to `ghcr.io/willbohn/media-scrub`.
 
 ---
 

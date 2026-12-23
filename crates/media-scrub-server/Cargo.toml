@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+rust-version.workspace = true
 description = "Scale-to-zero HTTP service for media-scrub (Google Cloud Run / Podman ready)."
 
 [dependencies]
