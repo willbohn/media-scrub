@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/hero.jpg" alt="media-scrub: strip AI watermarks and metadata across text, image, audio, and video" width="100%" />
+  <img src="docs/assets/social-card.png" alt="media-scrub: strip AI watermarks and metadata across text, image, audio, and video, with Rust, Python, Node, Go, and Blood support" width="100%" />
 </p>
 
 <h3 align="center">Clean provenance metadata and attenuate invisible watermarks across text, images, audio, and video.</h3>
@@ -28,16 +28,24 @@
   <a href="#quickstart">Quickstart</a> ·
   <a href="#language-bindings">Language Bindings</a> ·
   <a href="#podman--cloud-run">Podman &amp; Cloud Run</a> ·
-  <a href="#experimental-blood-core">Experimental Blood Core</a>
+  <a href="#experimental-blood-core">Experimental Blood Core</a> ·
+  <a href="#contributing--security">Contributing</a>
 </p>
 
 ---
 
 ## Why `media-scrub`?
 
-Platforms like **X, Facebook, Instagram, and email providers** increasingly label posts as "AI-generated" or "Made with AI". The problem is that these checks often lean on **provenance metadata and hidden signals** rather than on what the content actually looks like. A photo that only went through a Photoshop blur, a resize, or an export from an editing tool can carry C2PA / EXIF / XMP traces from that toolchain and get flagged anyway. Text copied through AI-assisted editors or CMSes can pick up invisible zero-width characters that act as fingerprints.
+Platforms like **X, Facebook, Instagram, and email providers** increasingly label posts as "AI-generated" or "Made with AI". The problem is that these checks often lean on **provenance metadata and hidden signals** rather than on what the content actually looks like. That catches two kinds of content that shouldn't carry a blanket "AI-generated" label:
+
+1. **Legitimate non-AI content flagged by mistake.** A photo that only went through a Photoshop blur, a resize, or a CMS or editing-tool export can carry C2PA / EXIF / XMP traces from that toolchain and get flagged anyway, even though no AI was involved.
+2. **Human-created content with minor AI assistance.** A human photo or recording that got a light AI touch-up, cleanup, denoise, or small edit sits in a grey zone. Those edits can leave the same provenance traces or invisible signals, and the result gets the same blanket label as fully generated content.
+
+Text copied through AI-assisted editors or CMSes can also pick up invisible zero-width characters that act as fingerprints.
 
 `media-scrub` gives you one deterministic, auditable way to remove those traces from **everything in a post at once**: caption text, images, standalone audio, video (with its embedded audio track), and mixed bundles.
+
+If you genuinely created something 100% with AI, consider leaving the "made with AI" metadata intact. The point is that disclosure should be a conscious choice made by the creator, not something imposed by heavy-handed platform heuristics.
 
 > [!IMPORTANT]
 > **Honest scope.** Metadata and provenance removal (C2PA/JUMBF, EXIF, XMP, IPTC, container tags, invisible Unicode) is **exact and deterministic**. Robust *invisible* signal watermarks such as **SynthID** (image, audio, video), **Stable Signature**, **Tree-Ring**, **AudioSeal**, and **WavMark** are embedded in the pixels, frequencies, or samples themselves, so `media-scrub` can only **attenuate** them with configurable signal-level passes. It cannot guarantee their removal, and stronger attenuation trades a little fidelity. Use it to clean up your own content and reduce false positives, and respect the terms of the platforms you publish to.
@@ -47,7 +55,7 @@ Platforms like **X, Facebook, Instagram, and email providers** increasingly labe
 ## How It Works
 
 <p align="center">
-  <img src="docs/assets/before-after.jpg" alt="Before media-scrub: C2PA/JUMBF manifest, EXIF Photoshop filter tags, SynthID/spectral signal, zero-width Unicode. After: 0 provenance chunks, clean re-encode, normalized Unicode, scrubbed audio and video." width="100%" />
+  <img src="docs/assets/before-after.jpg" alt="Before media-scrub, flagged: C2PA / JUMBF found, EXIF & XMP 14 tags, SynthID / spectral detected, invisible Unicode 6 chars. After media-scrub --preset balanced, scrubbed: provenance chunks 0 bytes, EXIF & XMP stripped, signal watermarks attenuated, Unicode text normalized." width="100%" />
 </p>
 
 Every scrub returns the cleaned output **plus a JSON audit report** listing the artifacts it detected (`detected_artifacts`) and the transforms it applied (`applied_transforms`), so you can see exactly what changed.
@@ -334,9 +342,11 @@ blood run -- image --preset balanced photo.jpg clean.jpg
 
 ---
 
-## Social Preview
+## Contributing & Security
 
-[`docs/assets/social-card.png`](docs/assets/social-card.png) is an exact **1280×640** card, ready to upload under **Settings → Social preview** on GitHub.
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the repo layout, local dev and test commands, and PR expectations, and please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), not in public issues.
+
+The README hero, [`docs/assets/social-card.png`](docs/assets/social-card.png), is also the **1280×640** card for GitHub **Settings → Social preview**.
 
 ---
 

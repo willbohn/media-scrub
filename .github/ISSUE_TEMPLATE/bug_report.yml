@@ -1,0 +1,96 @@
+name: Bug report
+description: Report something that doesn't work as expected in media-scrub.
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please search existing issues first. For security vulnerabilities, do **not** open a public issue; see [SECURITY.md](https://github.com/willbohn/media-scrub/blob/main/SECURITY.md).
+  - type: dropdown
+    id: modality
+    attributes:
+      label: Modality affected
+      multiple: true
+      options:
+        - Text
+        - Image
+        - Audio
+        - Video (incl. embedded audio)
+        - Bundle
+        - HTTP server
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: preset
+    attributes:
+      label: Preset
+      options:
+        - metadata
+        - balanced (default)
+        - aggressive
+        - Not applicable
+    validations:
+      required: true
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Interface / binding
+      options:
+        - CLI
+        - Rust crate (media-scrub-core)
+        - Python
+        - Node.js
+        - Go
+        - Blood (bindings/blood)
+        - Blood (experimental/blood-core)
+        - HTTP server (Podman / Cloud Run)
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS, runtime, and version
+      description: Operating system, media-scrub version or commit, and runtime version (e.g. Python 3.12, Node 22, Go 1.22). Include the ffmpeg version for audio/video.
+      placeholder: "macOS 15, media-scrub 0.1.0, Python 3.12, ffmpeg 7.1"
+    validations:
+      required: true
+  - type: input
+    id: format
+    attributes:
+      label: Input format
+      description: File type or container of the input, if applicable.
+      placeholder: "JPEG, MP4, MP3, UTF-8 text..."
+    validations:
+      required: false
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Include the exact command or code used. Attach a minimal input file if you can share it.
+      placeholder: |
+        1. media-scrub image -i photo.jpg -o clean.jpg --preset balanced --json
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include error output and the JSON audit report (detected_artifacts / applied_transforms) if relevant.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional context
+    validations:
+      required: false
