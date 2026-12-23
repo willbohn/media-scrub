@@ -1,0 +1,7 @@
+/// Experimental pure-Blood core for media-scrub (no Rust FFI dependency).
+/// Targets Blood v0.0.19 (https://github.com/anomalyco/blood).
+Package {
+    name: "media_scrub_core"
+    src: "src"
+    entry: "media_scrub_core.main"
+}

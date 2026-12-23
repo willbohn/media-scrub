@@ -1,0 +1,153 @@
+/// CLI entrypoint for the experimental pure-Blood media-scrub core (`blood run`).
+namespace media_scrub_core
+
+priv fn usage() -> str {
+    "media-scrub (experimental pure-Blood core)\n\nUsage:\n  blood run -- text [--preset metadata|balanced|aggressive] [--keep-homoglyphs] <TEXT>\n  blood run -- text-file [--preset metadata|balanced|aggressive] [--keep-homoglyphs] <INPUT> <OUTPUT>\n  blood run -- image [--preset metadata|balanced|aggressive] [--ffmpeg <BIN>] <INPUT> <OUTPUT>\n  blood run -- audio [--preset metadata|balanced|aggressive] [--ffmpeg <BIN>] <INPUT> <OUTPUT>\n  blood run -- video [--preset metadata|balanced|aggressive] [--ffmpeg <BIN>] <INPUT> <OUTPUT>\n"
+}
+
+priv fn collect_args() -> Vec<str> needs { std.sys.Env } {
+    let out: Vec<str> = Vec.new()
+    let i: u64 = 0u64
+    loop (idx: u64 = i) {
+        match std.sys.Env.arg(idx) {
+            .Some(a) => {
+                out.push(a)
+                continue(idx + 1u64)
+            }
+            .None => break
+        }
+    }
+    out
+}
+
+priv fn report_error(err: ScrubError) -> u8 needs { std.sys.Stdio } {
+    match err {
+        .InvalidInput { message } => {
+            std.sys.Stdio.eprintln("media-scrub-blood: invalid input: $message")
+            2u8
+        }
+        .FfmpegFailed { code, stderr } => {
+            std.sys.Stdio.eprintln("media-scrub-blood: ffmpeg exited with $code: $stderr")
+            1u8
+        }
+        .Io { message } => {
+            std.sys.Stdio.eprintln("media-scrub-blood: io error: $message")
+            1u8
+        }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    let args: Vec<str> = collect_args()
+    if args.len() == 0u64 {
+        std.sys.Stdio.eprintln(usage())
+        return 2u8
+    }
+
+    let sub: str = args[0u64].clone()
+    if sub == "--help" || sub == "-h" || sub == "help" {
+        std.sys.Stdio.eprintln(usage())
+        return 0u8
+    }
+
+    let preset: ScrubPreset = .Balanced
+    let normalize_homoglyphs: bool = true
+    let ffmpeg_bin: str = "ffmpeg"
+    let positional: Vec<str> = Vec.new()
+
+    let i: u64 = 1u64
+    while i < args.len() {
+        let a: str = args[i].clone()
+        if a == "--preset" && i + 1u64 < args.len() {
+            let raw: str = args[i + 1u64].clone()
+            match ScrubPreset.parse(raw) {
+                .Some(p) => preset = p
+                .None => {
+                    std.sys.Stdio.eprintln("media-scrub-blood: unknown preset: $raw")
+                    return 2u8
+                }
+            }
+            i = i + 2u64
+        } else if a == "--ffmpeg" && i + 1u64 < args.len() {
+            ffmpeg_bin = args[i + 1u64].clone()
+            i = i + 2u64
+        } else if a == "--keep-homoglyphs" {
+            normalize_homoglyphs = false
+            i = i + 1u64
+        } else {
+            positional.push(a)
+            i = i + 1u64
+        }
+    }
+
+    let opts: ScrubOptions = ScrubOptions { preset, normalize_homoglyphs, ffmpeg_bin }
+
+    if sub == "text" {
+        if positional.len() < 1u64 {
+            std.sys.Stdio.eprintln("media-scrub-blood: text subcommand requires <TEXT>")
+            return 2u8
+        }
+        let res: TextResult = scrub_text(positional[0u64].clone(), opts)
+        let _ = try { std.sys.Stdio.write_out(res.text)? } catch { _ => return 1u8 }
+        let _ = try { std.sys.Stdio.write_out("\n")? } catch { _ => return 1u8 }
+        let removed: u64 = res.report.total_artifacts()
+        std.sys.Stdio.eprintln("scrubbed text (${res.report.preset.label()}): removed/normalized $removed artifacts")
+        return 0u8
+    }
+
+    if sub == "text-file" {
+        if positional.len() < 2u64 {
+            std.sys.Stdio.eprintln("media-scrub-blood: text-file requires <INPUT> <OUTPUT>")
+            return 2u8
+        }
+        let in_path: str = positional[0u64].clone()
+        let out_path: str = positional[1u64].clone()
+        let content: str = try {
+            std.sys.Fs.read_text(in_path)?
+        } catch {
+            _ => {
+                std.sys.Stdio.eprintln("media-scrub-blood: failed to read $in_path")
+                return 1u8
+            }
+        }
+        let res: TextResult = scrub_text(content, opts)
+        try {
+            std.sys.write_text(out_path, res.text)?
+        } catch {
+            _ => {
+                std.sys.Stdio.eprintln("media-scrub-blood: failed to write $out_path")
+                return 1u8
+            }
+        }
+        let removed: u64 = res.report.total_artifacts()
+        std.sys.Stdio.eprintln("wrote $out_path ($removed artifacts removed/normalized)")
+        return 0u8
+    }
+
+    if sub == "image" || sub == "audio" || sub == "video" {
+        if positional.len() < 2u64 {
+            std.sys.Stdio.eprintln("media-scrub-blood: $sub requires <INPUT> <OUTPUT>")
+            return 2u8
+        }
+        let in_path: str = positional[0u64].clone()
+        let out_path: str = positional[1u64].clone()
+        let res: u8 = try {
+            let report: ScrubReport = if sub == "image" {
+                scrub_image_file(in_path, out_path, opts)?
+            } else if sub == "audio" {
+                scrub_audio_file(in_path, out_path, opts)?
+            } else {
+                scrub_video_file(in_path, out_path, opts)?
+            }
+            std.sys.Stdio.eprintln("scrubbed ${report.kind.label()} -> $out_path (preset=${report.preset.label()})")
+            0u8
+        } catch {
+            err => report_error(err)
+        }
+        return res
+    }
+
+    std.sys.Stdio.eprintln("media-scrub-blood: unknown subcommand: $sub")
+    std.sys.Stdio.eprintln(usage())
+    2u8
+}

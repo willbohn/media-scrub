@@ -1,0 +1,94 @@
+/// Unit tests for the experimental pure-Blood media-scrub core.
+/// Run with `blood test` inside `experimental/blood-core/`.
+namespace media_scrub_core
+
+priv fn build_watermarked_sample() -> str {
+    let b: std.text.Builder = std.text.Builder.new()
+    b.push_str("Hello")
+    let _ = b.push_scalar(0x200Bu32) // ZWSP
+    let _ = b.push_scalar(0x00ADu32) // soft hyphen
+    let _ = b.push_scalar(0x202Eu32) // RLO bidi override
+    let _ = b.push_scalar(0x00A0u32) // NBSP -> ASCII space
+    b.push_str("W")
+    let _ = b.push_scalar(0x043Eu32) // Cyrillic small o -> ASCII o
+    b.push_str("rld")
+    let _ = b.push_scalar(0xFE0Fu32) // variation selector
+    let _ = b.push_scalar(0xE0041u32) // Unicode tag 'A'
+    b.finish()
+}
+
+test "scrub_text leaves clean ASCII untouched" {
+    let res: TextResult = scrub_text("Clean sentence 123!", ScrubOptions.default())
+    assert res.text == "Clean sentence 123!"
+    assert res.report.total_artifacts() == 0u64
+    assert res.report.input_bytes == res.report.output_bytes
+}
+
+test "scrub_text strips invisible watermarks, bidi, tags, and normalizes whitespace & homoglyphs" {
+    let sample: str = build_watermarked_sample()
+    let res: TextResult = scrub_text(sample, ScrubOptions.default())
+    assert res.text == "Hello World"
+    assert res.report.zero_width_removed == 2u64
+    assert res.report.bidi_removed == 1u64
+    assert res.report.variation_selectors_removed == 1u64
+    assert res.report.unicode_tags_removed == 1u64
+    assert res.report.whitespace_normalized == 1u64
+    assert res.report.homoglyphs_normalized == 1u64
+    assert res.report.total_artifacts() == 7u64
+}
+
+test "scrub_text respects normalize_homoglyphs = false" {
+    let b: std.text.Builder = std.text.Builder.new()
+    b.push_str("p")
+    let _ = b.push_scalar(0x0430u32) // Cyrillic 'a'
+    b.push_str("y")
+    let input: str = b.finish()
+
+    let keep_opts: ScrubOptions = ScrubOptions { normalize_homoglyphs: false }
+    let kept: TextResult = scrub_text(input.clone(), keep_opts)
+    assert kept.report.homoglyphs_normalized == 0u64
+    assert kept.text == input
+
+    let norm: TextResult = scrub_text(input, ScrubOptions.default())
+    assert norm.report.homoglyphs_normalized == 1u64
+    assert norm.text == "pay"
+}
+
+test "scrub_text normalizes fullwidth ASCII" {
+    let b: std.text.Builder = std.text.Builder.new()
+    let _ = b.push_scalar(0xFF21u32) // fullwidth 'A'
+    let _ = b.push_scalar(0xFF29u32) // fullwidth 'I'
+    let res: TextResult = scrub_text(b.finish(), ScrubOptions.default())
+    assert res.text == "AI"
+    assert res.report.homoglyphs_normalized == 2u64
+}
+
+test "ScrubPreset parse and label round-trip" {
+    assert ScrubPreset.parse("metadata") == .Some(.MetadataOnly)
+    assert ScrubPreset.parse("balanced") == .Some(.Balanced)
+    assert ScrubPreset.parse("aggressive") == .Some(.Aggressive)
+    assert ScrubPreset.parse("unknown") == .None
+    assert ScrubPreset.MetadataOnly.label() == "metadata"
+    assert ScrubPreset.Balanced.label() == "balanced"
+    assert ScrubPreset.Aggressive.label() == "aggressive"
+}
+
+test "filter chains match preset attenuation levels" {
+    assert image_filter_chain(.MetadataOnly) == .None
+    assert image_filter_chain(.Balanced) is .Some(_)
+    assert image_filter_chain(.Aggressive) is .Some(_)
+
+    assert audio_filter_chain(.MetadataOnly) == .None
+    assert audio_filter_chain(.Balanced) is .Some(_)
+    assert audio_filter_chain(.Aggressive) is .Some(_)
+
+    assert video_filter_chain(.MetadataOnly) == .None
+    assert video_filter_chain(.Balanced) is .Some(_)
+    assert video_filter_chain(.Aggressive) is .Some(_)
+}
+
+test "build_video_command targets ffmpeg and strips metadata" {
+    let cmd: std.sys.Command = build_video_command("in.mp4", "out.mp4", ScrubOptions.with_preset(.Balanced))
+    assert cmd.program == "ffmpeg"
+    assert cmd.args.len() > 10u64
+}

@@ -1,0 +1,284 @@
+/// ffmpeg-backed image, audio, and video scrubbing for the experimental pure-Blood core.
+/// Uses Blood's capability-typed `std.sys.Process` service so tests can inspect commands
+/// without spawning subprocesses, or swap in a fake Process layer.
+namespace media_scrub_core
+
+/// Image attenuation filter chain targeting invisible pixel/frequency watermarks (e.g., SynthID).
+pub fn image_filter_chain(preset: ScrubPreset) -> Option<str> {
+    match preset {
+        .MetadataOnly => .None
+        .Balanced => .Some("crop=iw*0.99:ih*0.99,scale=iw/0.99:ih/0.99:flags=lanczos,noise=alls=2:allf=u")
+        .Aggressive => .Some("crop=iw*0.97:ih*0.97,scale=iw/0.97:ih/0.97:flags=bicubic,eq=gamma=1.02:contrast=1.01,noise=alls=5:allf=u,unsharp=3:3:0.3")
+    }
+}
+
+/// Audio attenuation filter chain shared by standalone audio and embedded video audio tracks.
+pub fn audio_filter_chain(preset: ScrubPreset) -> Option<str> {
+    match preset {
+        .MetadataOnly => .None
+        .Balanced => .Some("highpass=f=22,lowpass=f=19500,asetrate=44100*1.002,aresample=44100:dither_method=triangular,atempo=0.998004")
+        .Aggressive => .Some("highpass=f=35,lowpass=f=17500,asetrate=44100*1.006,aresample=32000,aresample=44100:dither_method=triangular,atempo=0.994036,equalizer=f=3000:t=q:w=1.5:g=0.8")
+    }
+}
+
+/// Video frame attenuation filter chain (even-dimension safe for yuv420p/libx264).
+pub fn video_filter_chain(preset: ScrubPreset) -> Option<str> {
+    match preset {
+        .MetadataOnly => .None
+        .Balanced => .Some("crop=iw*0.99:ih*0.99,scale=iw/0.99:ih/0.99:flags=lanczos,scale=trunc(iw/2)*2:trunc(ih/2)*2,noise=alls=2:allf=t")
+        .Aggressive => .Some("crop=iw*0.97:ih*0.97,scale=iw/0.97:ih/0.97:flags=bicubic,scale=trunc(iw/2)*2:trunc(ih/2)*2,eq=gamma=1.02:contrast=1.01,noise=alls=5:allf=t+u,unsharp=3:3:0.3")
+    }
+}
+
+priv fn base_ffmpeg_command(ffmpeg_bin: str, input_path: str) -> std.sys.Command {
+    let cmd: std.sys.Command = std.sys.command(ffmpeg_bin)
+    std.sys.arg(mut cmd, "-y")
+    std.sys.arg(mut cmd, "-hide_banner")
+    std.sys.arg(mut cmd, "-loglevel")
+    std.sys.arg(mut cmd, "error")
+    std.sys.arg(mut cmd, "-i")
+    std.sys.arg(mut cmd, input_path)
+    std.sys.arg(mut cmd, "-map_metadata")
+    std.sys.arg(mut cmd, "-1")
+    std.sys.arg(mut cmd, "-fflags")
+    std.sys.arg(mut cmd, "+bitexact")
+    cmd
+}
+
+/// Build the ffmpeg command for scrubbing an image file (strips EXIF/XMP/IPTC/C2PA/comments).
+pub fn build_image_command(input_path: str, output_path: str, opts: ScrubOptions) -> std.sys.Command {
+    let cmd: std.sys.Command = base_ffmpeg_command(opts.ffmpeg_bin, input_path)
+    std.sys.arg(mut cmd, "-frames:v")
+    std.sys.arg(mut cmd, "1")
+    match image_filter_chain(opts.preset) {
+        .Some(vf) => {
+            std.sys.arg(mut cmd, "-vf")
+            std.sys.arg(mut cmd, vf)
+        }
+        .None => {}
+    }
+    std.sys.arg(mut cmd, output_path)
+    cmd
+}
+
+/// Build the ffmpeg command for scrubbing a standalone audio file (strips ID3/Vorbis/MP4/RIFF tags).
+pub fn build_audio_command(input_path: str, output_path: str, opts: ScrubOptions) -> std.sys.Command {
+    let cmd: std.sys.Command = base_ffmpeg_command(opts.ffmpeg_bin, input_path)
+    std.sys.arg(mut cmd, "-vn")
+    std.sys.arg(mut cmd, "-flags:a")
+    std.sys.arg(mut cmd, "+bitexact")
+    match audio_filter_chain(opts.preset) {
+        .Some(af) => {
+            std.sys.arg(mut cmd, "-ar")
+            std.sys.arg(mut cmd, "44100")
+            std.sys.arg(mut cmd, "-af")
+            std.sys.arg(mut cmd, af)
+        }
+        .None => {
+            std.sys.arg(mut cmd, "-c:a")
+            std.sys.arg(mut cmd, "copy")
+        }
+    }
+    std.sys.arg(mut cmd, output_path)
+    cmd
+}
+
+/// Build the ffmpeg command for scrubbing a video file (strips container/stream/chapter metadata
+/// and attenuates both video frames and any optional embedded audio track).
+pub fn build_video_command(input_path: str, output_path: str, opts: ScrubOptions) -> std.sys.Command {
+    let cmd: std.sys.Command = base_ffmpeg_command(opts.ffmpeg_bin, input_path)
+    std.sys.arg(mut cmd, "-map")
+    std.sys.arg(mut cmd, "0:v:0")
+    std.sys.arg(mut cmd, "-map")
+    std.sys.arg(mut cmd, "0:a:0?")
+    std.sys.arg(mut cmd, "-map_chapters")
+    std.sys.arg(mut cmd, "-1")
+    std.sys.arg(mut cmd, "-flags:v")
+    std.sys.arg(mut cmd, "+bitexact")
+    std.sys.arg(mut cmd, "-flags:a")
+    std.sys.arg(mut cmd, "+bitexact")
+
+    match opts.preset {
+        .MetadataOnly => {
+            std.sys.arg(mut cmd, "-c")
+            std.sys.arg(mut cmd, "copy")
+        }
+        .Balanced => {
+            match video_filter_chain(.Balanced) {
+                .Some(vf) => {
+                    std.sys.arg(mut cmd, "-vf")
+                    std.sys.arg(mut cmd, vf)
+                }
+                .None => {}
+            }
+            std.sys.arg(mut cmd, "-c:v")
+            std.sys.arg(mut cmd, "libx264")
+            std.sys.arg(mut cmd, "-crf")
+            std.sys.arg(mut cmd, "20")
+            std.sys.arg(mut cmd, "-preset")
+            std.sys.arg(mut cmd, "medium")
+            std.sys.arg(mut cmd, "-pix_fmt")
+            std.sys.arg(mut cmd, "yuv420p")
+            std.sys.arg(mut cmd, "-g")
+            std.sys.arg(mut cmd, "48")
+            match audio_filter_chain(.Balanced) {
+                .Some(af) => {
+                    std.sys.arg(mut cmd, "-ar")
+                    std.sys.arg(mut cmd, "44100")
+                    std.sys.arg(mut cmd, "-af")
+                    std.sys.arg(mut cmd, af)
+                }
+                .None => {}
+            }
+            std.sys.arg(mut cmd, "-c:a")
+            std.sys.arg(mut cmd, "aac")
+            std.sys.arg(mut cmd, "-b:a")
+            std.sys.arg(mut cmd, "192k")
+        }
+        .Aggressive => {
+            match video_filter_chain(.Aggressive) {
+                .Some(vf) => {
+                    std.sys.arg(mut cmd, "-vf")
+                    std.sys.arg(mut cmd, vf)
+                }
+                .None => {}
+            }
+            std.sys.arg(mut cmd, "-c:v")
+            std.sys.arg(mut cmd, "libx264")
+            std.sys.arg(mut cmd, "-crf")
+            std.sys.arg(mut cmd, "23")
+            std.sys.arg(mut cmd, "-preset")
+            std.sys.arg(mut cmd, "medium")
+            std.sys.arg(mut cmd, "-pix_fmt")
+            std.sys.arg(mut cmd, "yuv420p")
+            std.sys.arg(mut cmd, "-g")
+            std.sys.arg(mut cmd, "30")
+            match audio_filter_chain(.Aggressive) {
+                .Some(af) => {
+                    std.sys.arg(mut cmd, "-ar")
+                    std.sys.arg(mut cmd, "44100")
+                    std.sys.arg(mut cmd, "-af")
+                    std.sys.arg(mut cmd, af)
+                }
+                .None => {}
+            }
+            std.sys.arg(mut cmd, "-c:a")
+            std.sys.arg(mut cmd, "aac")
+            std.sys.arg(mut cmd, "-b:a")
+            std.sys.arg(mut cmd, "160k")
+        }
+    }
+
+    std.sys.arg(mut cmd, output_path)
+    cmd
+}
+
+priv fn validate_paths(input_path: str, output_path: str) fails { ScrubError } {
+    if input_path.len() == 0u64 {
+        fail .InvalidInput { message: "input path must not be empty" }
+    }
+    if output_path.len() == 0u64 {
+        fail .InvalidInput { message: "output path must not be empty" }
+    }
+}
+
+priv fn run_ffmpeg(cmd: std.sys.Command) needs { std.sys.Process } fails { ScrubError } {
+    let out: std.sys.Output = try {
+        std.sys.Process.run_status(cmd)?
+    } catch {
+        _ => fail .Io { message: "failed to spawn ffmpeg (is ffmpeg installed on PATH?)" }
+    }
+
+    match out.status {
+        std.sys.Exit.Code { code } => {
+            if code != 0 {
+                fail .FfmpegFailed { code, stderr: out.stderr }
+            }
+        }
+        std.sys.Exit.Signal { number } => {
+            fail .FfmpegFailed { code: 0 - number, stderr: out.stderr }
+        }
+        _ => fail .FfmpegFailed { code: -1, stderr: out.stderr }
+    }
+}
+
+/// Scrub an image file via ffmpeg.
+pub fn scrub_image_file(
+    input_path: str,
+    output_path: str,
+    opts: ScrubOptions,
+) -> ScrubReport needs { std.sys.Process } fails { ScrubError } {
+    validate_paths(input_path, output_path)?
+    let cmd: std.sys.Command = build_image_command(input_path, output_path, opts)
+    run_ffmpeg(cmd)?
+
+    let transforms: Vec<str> = Vec.new()
+    transforms.push("strip_image_metadata_via_ffmpeg")
+    match opts.preset {
+        .MetadataOnly => transforms.push("clean_reencode")
+        .Balanced => transforms.push("image_attenuation_balanced_crop_lanczos_noise")
+        .Aggressive => transforms.push("image_attenuation_aggressive_crop_bicubic_eq_noise_unsharp")
+    }
+
+    ScrubReport {
+        kind: .Image
+        preset: opts.preset
+        applied_transforms: transforms
+    }
+}
+
+/// Scrub a standalone audio file via ffmpeg.
+pub fn scrub_audio_file(
+    input_path: str,
+    output_path: str,
+    opts: ScrubOptions,
+) -> ScrubReport needs { std.sys.Process } fails { ScrubError } {
+    validate_paths(input_path, output_path)?
+    let cmd: std.sys.Command = build_audio_command(input_path, output_path, opts)
+    run_ffmpeg(cmd)?
+
+    let transforms: Vec<str> = Vec.new()
+    transforms.push("strip_audio_tags_via_ffmpeg")
+    match opts.preset {
+        .MetadataOnly => transforms.push("stream_copy_metadata_stripped")
+        .Balanced => transforms.push("audio_attenuation_balanced_spectral_dither")
+        .Aggressive => transforms.push("audio_attenuation_aggressive_spectral_resample_eq")
+    }
+
+    ScrubReport {
+        kind: .Audio
+        preset: opts.preset
+        applied_transforms: transforms
+    }
+}
+
+/// Scrub a video file (including its embedded audio track, if present) via ffmpeg.
+pub fn scrub_video_file(
+    input_path: str,
+    output_path: str,
+    opts: ScrubOptions,
+) -> ScrubReport needs { std.sys.Process } fails { ScrubError } {
+    validate_paths(input_path, output_path)?
+    let cmd: std.sys.Command = build_video_command(input_path, output_path, opts)
+    run_ffmpeg(cmd)?
+
+    let transforms: Vec<str> = Vec.new()
+    transforms.push("strip_video_container_stream_and_chapter_metadata")
+    match opts.preset {
+        .MetadataOnly => transforms.push("stream_copy_metadata_stripped")
+        .Balanced => {
+            transforms.push("video_attenuation_balanced_crop_resample_noise_h264")
+            transforms.push("embedded_audio_attenuation_balanced_aac")
+        }
+        .Aggressive => {
+            transforms.push("video_attenuation_aggressive_crop_eq_noise_unsharp_h264")
+            transforms.push("embedded_audio_attenuation_aggressive_aac")
+        }
+    }
+
+    ScrubReport {
+        kind: .Video
+        preset: opts.preset
+        applied_transforms: transforms
+    }
+}

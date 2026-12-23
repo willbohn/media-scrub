@@ -1,0 +1,269 @@
+/// Pure-Blood core types and Unicode text watermark scrubber for media-scrub.
+/// Follows Blood v0.0.19 conventions (https://github.com/anomalyco/blood).
+namespace media_scrub_core
+
+/// Preset controlling metadata stripping vs. signal-level watermark attenuation.
+@derive(Copy, Eq)
+pub enum ScrubPreset {
+    MetadataOnly
+    Balanced
+    Aggressive
+}
+
+/// Parse a CLI or config preset string ("metadata", "balanced", "aggressive").
+pub fn ScrubPreset.parse(raw: str) -> Option<ScrubPreset> {
+    if raw == "metadata" || raw == "metadata-only" || raw == "metadata_only" {
+        .Some(.MetadataOnly)
+    } else if raw == "balanced" {
+        .Some(.Balanced)
+    } else if raw == "aggressive" {
+        .Some(.Aggressive)
+    } else {
+        .None
+    }
+}
+
+/// Canonical lowercase label for a preset.
+pub fn ScrubPreset.label(p: ScrubPreset) -> str {
+    match p {
+        .MetadataOnly => "metadata"
+        .Balanced => "balanced"
+        .Aggressive => "aggressive"
+    }
+}
+
+/// Media modality scrubbed by the Blood core.
+@derive(Copy, Eq)
+pub enum MediaKind {
+    Text
+    Image
+    Audio
+    Video
+}
+
+/// Canonical lowercase label for a media modality.
+pub fn MediaKind.label(k: MediaKind) -> str {
+    match k {
+        .Text => "text"
+        .Image => "image"
+        .Audio => "audio"
+        .Video => "video"
+    }
+}
+
+/// Configuration options shared across text and ffmpeg-backed media scrubbing.
+pub struct ScrubOptions {
+    pub preset: ScrubPreset = .Balanced
+    pub normalize_homoglyphs: bool = true
+    pub ffmpeg_bin: str = "ffmpeg"
+}
+
+/// Default scrubbing options (Balanced preset, homoglyph normalization on, "ffmpeg" on PATH).
+pub fn ScrubOptions.default() -> ScrubOptions {
+    ScrubOptions {}
+}
+
+/// Convenience constructor for a specific preset with default flags.
+pub fn ScrubOptions.with_preset(preset: ScrubPreset) -> ScrubOptions {
+    ScrubOptions { preset }
+}
+
+/// Summary of what was detected and applied during a scrub pass.
+pub struct ScrubReport {
+    pub kind: MediaKind
+    pub preset: ScrubPreset
+    pub input_bytes: u64 = 0u64
+    pub output_bytes: u64 = 0u64
+    pub zero_width_removed: u64 = 0u64
+    pub bidi_removed: u64 = 0u64
+    pub variation_selectors_removed: u64 = 0u64
+    pub unicode_tags_removed: u64 = 0u64
+    pub whitespace_normalized: u64 = 0u64
+    pub homoglyphs_normalized: u64 = 0u64
+    pub applied_transforms: Vec<str>
+}
+
+/// Total number of text watermark/obfuscation artifacts stripped or normalized.
+pub fn ScrubReport.total_artifacts(r: ScrubReport) -> u64 {
+    r.zero_width_removed
+        + r.bidi_removed
+        + r.variation_selectors_removed
+        + r.unicode_tags_removed
+        + r.whitespace_normalized
+        + r.homoglyphs_normalized
+}
+
+/// Output of the pure-Blood Unicode text scrubber.
+pub struct TextResult {
+    pub text: str
+    pub report: ScrubReport
+}
+
+/// Structured error returned by Blood core operations.
+pub enum ScrubError {
+    InvalidInput { message: str }
+    FfmpegFailed { code: i32, stderr: str }
+    Io { message: str }
+}
+
+/// Scrub UTF-8 text natively in pure Blood:
+/// - Strips bidi control overrides (U+061C, U+202A..=U+202E, U+2066..=U+2069)
+/// - Strips Unicode Tags block characters (U+E0000..=U+E007F)
+/// - Strips variation selectors (U+FE00..=U+FE0F, U+E0100..=U+E01EF)
+/// - Strips zero-width and invisible format characters (soft hyphen, ZWSP, ZWNJ, ZWJ, BOM, etc.)
+/// - Normalizes suspicious non-ASCII space separators (NBSP, thin/hair/em/ideographic spaces) to ASCII space
+/// - Optionally normalizes Cyrillic, Greek, and fullwidth ASCII homoglyphs to ASCII
+pub fn scrub_text(input: str, opts: ScrubOptions) -> TextResult {
+    let out: std.text.Builder = std.text.Builder.with_capacity(input.len())
+
+    let zero_width_removed: u64 = 0u64
+    let bidi_removed: u64 = 0u64
+    let variation_selectors_removed: u64 = 0u64
+    let unicode_tags_removed: u64 = 0u64
+    let whitespace_normalized: u64 = 0u64
+    let homoglyphs_normalized: u64 = 0u64
+
+    let at: u64 = 0u64
+    let n: u64 = input.len()
+    while at < n {
+        let d: std.text.Decoded = std.text.decode_char(input, at)
+        at = at + d.len
+        let cp: u32 = d.c
+
+        if is_bidi_control(cp) {
+            bidi_removed = bidi_removed + 1u64
+        } else if is_unicode_tag(cp) {
+            unicode_tags_removed = unicode_tags_removed + 1u64
+        } else if is_variation_selector(cp) {
+            variation_selectors_removed = variation_selectors_removed + 1u64
+        } else if is_zero_width_or_invisible(cp) {
+            zero_width_removed = zero_width_removed + 1u64
+        } else if is_suspicious_whitespace(cp) {
+            whitespace_normalized = whitespace_normalized + 1u64
+            out.push_byte(32u8)
+        } else if opts.normalize_homoglyphs {
+            match map_homoglyph(cp) {
+                .Some(ascii_cp) => {
+                    homoglyphs_normalized = homoglyphs_normalized + 1u64
+                    let _ = out.push_scalar(ascii_cp)
+                }
+                .None => out.push_char(d.c)
+            }
+        } else {
+            out.push_char(d.c)
+        }
+    }
+
+    let cleaned: str = out.finish()
+    let transforms: Vec<str> = Vec.new()
+    transforms.push("strip_invisible_unicode")
+    if whitespace_normalized > 0u64 {
+        transforms.push("normalize_suspicious_whitespace")
+    }
+    if opts.normalize_homoglyphs && homoglyphs_normalized > 0u64 {
+        transforms.push("normalize_homoglyphs")
+    }
+
+    let report: ScrubReport = ScrubReport {
+        kind: .Text
+        preset: opts.preset
+        input_bytes: n
+        output_bytes: cleaned.len()
+        zero_width_removed
+        bidi_removed
+        variation_selectors_removed
+        unicode_tags_removed
+        whitespace_normalized
+        homoglyphs_normalized
+        applied_transforms: transforms
+    }
+
+    TextResult { text: cleaned, report }
+}
+
+priv fn is_bidi_control(cp: u32) -> bool {
+    cp == 0x061Cu32
+        || (cp >= 0x202Au32 && cp <= 0x202Eu32)
+        || (cp >= 0x2066u32 && cp <= 0x2069u32)
+}
+
+priv fn is_unicode_tag(cp: u32) -> bool {
+    cp >= 0xE0000u32 && cp <= 0xE007Fu32
+}
+
+priv fn is_variation_selector(cp: u32) -> bool {
+    (cp >= 0xFE00u32 && cp <= 0xFE0Fu32)
+        || (cp >= 0xE0100u32 && cp <= 0xE01EFu32)
+}
+
+priv fn is_zero_width_or_invisible(cp: u32) -> bool {
+    cp == 0x00ADu32
+        || cp == 0x034Fu32
+        || cp == 0x180Eu32
+        || (cp >= 0x200Bu32 && cp <= 0x200Fu32)
+        || (cp >= 0x2060u32 && cp <= 0x2065u32)
+        || (cp >= 0x206Au32 && cp <= 0x206Fu32)
+        || cp == 0xFEFFu32
+}
+
+priv fn is_suspicious_whitespace(cp: u32) -> bool {
+    cp == 0x00A0u32
+        || cp == 0x1680u32
+        || (cp >= 0x2000u32 && cp <= 0x200Au32)
+        || cp == 0x202Fu32
+        || cp == 0x205Fu32
+        || cp == 0x3000u32
+}
+
+/// Maps Cyrillic, Greek, and fullwidth Latin lookalikes to their ASCII code point.
+priv fn map_homoglyph(cp: u32) -> Option<u32> {
+    if cp >= 0xFF01u32 && cp <= 0xFF5Eu32 {
+        return .Some(cp - 0xFEE0u32)
+    }
+    match cp {
+        // Cyrillic lowercase lookalikes
+        0x0430u32 => .Some(0x0061u32) // a
+        0x0441u32 => .Some(0x0063u32) // c
+        0x0435u32 => .Some(0x0065u32) // e
+        0x0456u32 => .Some(0x0069u32) // i
+        0x0458u32 => .Some(0x006Au32) // j
+        0x043Eu32 => .Some(0x006Fu32) // o
+        0x0440u32 => .Some(0x0070u32) // p
+        0x0455u32 => .Some(0x0073u32) // s
+        0x0445u32 => .Some(0x0078u32) // x
+        0x0443u32 => .Some(0x0079u32) // y
+        // Cyrillic uppercase lookalikes
+        0x0410u32 => .Some(0x0041u32) // A
+        0x0412u32 => .Some(0x0042u32) // B
+        0x0421u32 => .Some(0x0043u32) // C
+        0x0415u32 => .Some(0x0045u32) // E
+        0x041Du32 => .Some(0x0048u32) // H
+        0x0406u32 => .Some(0x0049u32) // I
+        0x0408u32 => .Some(0x004Au32) // J
+        0x041Au32 => .Some(0x004Bu32) // K
+        0x041Cu32 => .Some(0x004Du32) // M
+        0x041Eu32 => .Some(0x004Fu32) // O
+        0x0420u32 => .Some(0x0050u32) // P
+        0x0405u32 => .Some(0x0053u32) // S
+        0x0422u32 => .Some(0x0054u32) // T
+        0x0425u32 => .Some(0x0058u32) // X
+        // Greek lookalikes
+        0x0391u32 => .Some(0x0041u32) // A
+        0x0392u32 => .Some(0x0042u32) // B
+        0x0395u32 => .Some(0x0045u32) // E
+        0x0396u32 => .Some(0x005Au32) // Z
+        0x0397u32 => .Some(0x0048u32) // H
+        0x0399u32 => .Some(0x0049u32) // I
+        0x039Au32 => .Some(0x004Bu32) // K
+        0x039Cu32 => .Some(0x004Du32) // M
+        0x039Du32 => .Some(0x004Eu32) // N
+        0x039Fu32 => .Some(0x004Fu32) // O
+        0x03A1u32 => .Some(0x0050u32) // P
+        0x03A4u32 => .Some(0x0054u32) // T
+        0x03A5u32 => .Some(0x0059u32) // Y
+        0x03A7u32 => .Some(0x0058u32) // X
+        0x03BFu32 => .Some(0x006Fu32) // o
+        0x03BDu32 => .Some(0x0076u32) // v
+        _ => .None
+    }
+}
