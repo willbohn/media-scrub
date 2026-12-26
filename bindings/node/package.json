@@ -17,6 +17,6 @@
     "test": "node --test test.mjs"
   },
   "devDependencies": {
-    "@napi-rs/cli": "^2.18.4"
+    "@napi-rs/cli": "^3.12.0"
   }
 }
